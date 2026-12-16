@@ -29,7 +29,7 @@ module.exports = async function handler(req, res) {
   const deal = String(body.deal || '').replace(/[^0-9]/g, '');
   const t = String(body.t || '').replace(/[^a-z0-9]/gi, '');
   const html = String(body.html || '');
-  const ref = String(body.ref || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 60);
+  const ref = String(body.ref || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 60) || (body.download ? 'DRAFT' : '');
   if (!deal || !t || !html || !ref) { res.status(400).json({ ok: false, error: 'Missing deal, token, proposal or reference.' }); return; }
   if (html.length > 3000000) { res.status(413).json({ ok: false, error: 'Proposal too large.' }); return; }
   const H = { 'content-type': 'application/json', 'x-intake-key': key };
@@ -50,6 +50,13 @@ module.exports = async function handler(req, res) {
     res.status(500).json({ ok: false, error: 'Could not create the PDF: ' + String(e && e.message || e).slice(0, 200) }); return;
   } finally { if (browser) { try { await browser.close(); } catch (e) { } } }
   const filename = String(body.filename || ('DegreeSight Proposal ' + ref)).replace(/[^\w .()-]/g, '').slice(0, 120) + '.pdf';
+  if (body.download) {
+    // Download only (Dec 16 2026): the rep gets the file, nothing goes to HubSpot.
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="' + filename.replace(/"/g, '') + '"');
+    res.status(200).send(Buffer.from(pdf));
+    return;
+  }
   try {
     const r = await fetch(N8N_BASE + '/sales-intake/attach', { method: 'POST', headers: H, body: JSON.stringify({ deal, t, ref, filename, attachedBy: String(body.attachedBy || '').slice(0, 120), pdf: Buffer.from(pdf).toString('base64') }) });
     const text = await r.text();

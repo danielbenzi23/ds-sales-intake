@@ -3,11 +3,16 @@
 .doc .cover::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(45deg, rgba(255,255,255,.04) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.04) 50%, rgba(255,255,255,.04) 75%, transparent 75%); background-size: 28px 28px; }
 .doc .cover > * { position: relative; }
 .doc .cover .logo { font: 800 22px var(--font-display); color: #fff; }
-.doc .cover .logo span { color: #00B8E4; }
+.doc .cover .logo .logo-txt { color: #fff; }
+.doc .cover .logo .logo-txt span { color: #00B8E4; }
+.doc .cover .logo .logo-img { height: 34px; }
 .doc .cover .tagline { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #94A3B8; margin-top: 2px; }
 .doc .cover .headline { font: 800 40px/1.05 var(--font-display); margin: 56px 0 10px; max-width: 14ch; text-wrap: balance; }
 .doc .cover .headline em { font-style: normal; color: #FCC005; }
-.doc .cover .for { font-size: 15px; color: #CBD5E1; margin-bottom: 48px; }
+/* "Prepared for" + a larger school name (Dec 16 2026): the document is the proposal and, often, the contract. */
+.doc .cover .for { margin-bottom: 48px; display: grid; gap: 4px; }
+.doc .cover .for .for-l { font: 700 11px var(--font-ui); letter-spacing: .16em; text-transform: uppercase; color: #94A3B8; }
+.doc .cover .for .for-n { font: 800 28px/1.15 var(--font-display); color: #fff; text-wrap: balance; }
 .doc .cover .wavec { height: 6px; background: #00B8E4; margin: 0 -40px; }
 .doc .cover-foot { background: #fff; color: #334155; padding: 12px 40px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 11.5px; }
 .doc .body { padding: 28px 40px 36px; display: grid; gap: 22px; }
@@ -86,7 +91,7 @@
 .brief .ul { margin: 0 0 8px; }
 
 @media print {
-  body.print-proposal .top, body.print-proposal .views, body.print-proposal .banner, body.print-proposal #app, body.print-proposal #pricing, body.print-proposal #discovery, body.print-proposal .no-print, body.print-proposal .toast { display: none !important; }
+  body.print-proposal .top, body.print-proposal .views, body.print-proposal .banner, body.print-proposal #app, body.print-proposal #pricing, body.print-proposal #discovery, body.print-proposal #redlines, body.print-proposal .no-print, body.print-proposal .toast { display: none !important; }
   body.print-proposal { background: #fff; }
   body.print-proposal #proposal { display: block !important; }
   body.print-proposal .calc-wrap { display: block; padding: 0; max-width: none; }
@@ -148,3 +153,26 @@ table.prod.yrsched .r { text-align: right; }
 .cx-v { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
 .cx-v.ok { background: #e7f6ec; color: #1d7a3e; } .cx-v.warn { background: #fff4e0; color: #a35b00; } .cx-v.no { background: #fde8e8; color: #b42318; }
 .cx-why { color: var(--muted, #5b6373); } .cx-resp { font-style: italic; }
+
+/* Inline editing on the proposal (Dec 16 2026) */
+.ed-bar { position: sticky; top: calc(var(--stick, 120px) + 8px); z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; box-shadow: var(--shadow); }
+.ed-bar .ed-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ed-bar .ed-b { border: 1px solid var(--line2); background: var(--surface); color: var(--fg); border-radius: 6px; min-width: 32px; height: 30px; padding: 0 8px; font-size: 13px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; justify-content: center; }
+.ed-bar .ed-b:hover { border-color: var(--blue); }
+.ed-bar .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); }
+.ed-bar .sw.t { width: auto; height: auto; border: 0; font-weight: 800; font-size: 14px; }
+.ed-bar .ed-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.ed-bar .ed-hint { font-size: 12px; color: var(--muted); flex: 1 1 220px; }
+.doc [data-rich].rich-on { outline: 2px dashed #00B8E4; outline-offset: 3px; border-radius: 4px; cursor: text; min-height: 1.5em; }
+.doc [data-rich].rich-on:focus { outline-color: #3C51B9; background: #F8FAFC; }
+.doc ul.d[data-rich] li { min-height: 1.2em; }
+.doc [data-rich] p { margin: 0 0 8px; font-size: 12.5px; color: #475569; }
+/* Highlighted discount on a product line */
+.doc .hl-badge { margin-top: 4px; font-weight: 400; }
+.doc .hl-badge .mybadge { white-space: normal; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.doc .hl-badge .coin, .doc [data-rich] span[style*="background"] { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@media print { .ed-bar { display: none !important; } .doc [data-rich] { outline: 0 !important; background: none !important; } }
+/* 5. Red lines */
+.rl-wrap .cx-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.rl-wrap .prop-edit label.rv { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+#redlines[hidden] { display: none !important; }

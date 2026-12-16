@@ -71,7 +71,7 @@ window.DSCalc = (function () {
     { q: 'portals', level: 'enterprise', label: 'More than one portal (separate URLs, catalogs or roles)' },
     { q: 'cross', level: 'custom', label: 'People who work across portals' },
     { q: 'dashboard', level: 'custom', label: 'Central reporting dashboard across campuses' },
-    { q: 'docs', level: 'custom', label: 'Document types beyond transcripts (JST, military, high school OCR)' },
+    { q: 'docs', level: 'custom', label: 'Document types beyond what is live today (high school beyond GPA as printed, bulk feeds)' },
     { q: 'integration', level: 'custom', label: 'Integration or tech stack that needs a specialist' },
     { q: 'custom', level: 'custom', label: 'Client asked for a feature we do not have today' },
     { q: 'unknown', level: 'custom', label: 'Not sure what they need (no transcript, no notes)' }
@@ -90,7 +90,7 @@ window.DSCalc = (function () {
     var docs = [];
     if (v.hs_scope === 'In: bulk feed') docs.push('high school bulk feed (item 2)');
     if (v.hs_beyond_printed === 'Yes') docs.push('high school beyond GPA as printed (item 2)');
-    if (v.military === 'Read the JST (roadmap)') docs.push('reading the JST (item 3)');
+    // Reading the JST went live in Nov 2026: it is no longer custom scope.
     if (docs.length) out.docs = docs.join('; ');
     var spec = (a.flags || []).filter(function (f) { return f.level === 'specialist'; });
     if (spec.length) out.integration = 'Install-base rules: ' + spec.map(function (f) { return f.text; }).join(' ');
@@ -122,9 +122,10 @@ window.DSCalc = (function () {
     var d = dossier(), inst = d.institution || {}, v = I();
     var f = parseInt(String(inst.fte || '').replace(/[^0-9]/g, ''), 10) || 0;
     var p = {
-      v: 1, tab: 'standard', fte: f, fteSource: f ? 'HubSpot company' : '', inst: inst.name || (d.deal || {}).name || '', abbr: abbrFrom(inst.name || ''),
+      v: 1, tab: 'standard', fte: f, fteSource: f ? 'HubSpot company' : '', fteHubspot: f, enr: { ug: '', adult: '', grad: '', adultIn: true }, inst: inst.name || (d.deal || {}).name || '', abbr: abbrFrom(inst.name || ''),
       opts: [newOption('Option 1: Inbound, 1 year', 12, ['Installation', 'Inbound']), newOption('Option 2: Inbound + Insight, 3 years', 36, ['Installation', 'Inbound', 'Insight']), newOption('Option 3: Inbound + Insight, 5 years', 60, ['Installation', 'Inbound', 'Insight'])],
-      primary: 1, cur: 1,
+      // Default primary is the 5-year option (Dec 16 2026, Jay and Cody).
+      primary: 2, cur: 2,
       ent: { base: null, campuses: 1, portals: 1, sis: MAP_SIS[v.sis_name] || 'Homegrown / other', crm: MAP_CRM[v.crm_name] || 'None', audit: MAP_AUDIT[v.audit_engine] || 'None', rate: {} },
       scopeOverride: {}, rom: { lo: 15000, hi: 120000, p: 30 }, seReviewed: false,
       flags: { lock: true, roi: true, tcv: false, disc: false, check: false, msa: true }, eff: { mode: 'execution', date: '', other: '' }, note: '',
@@ -178,7 +179,7 @@ window.DSCalc = (function () {
       var st = o.lines[l.key]; if (!lineOn(o, l)) return;
       var rt = lineRetail(o, l.key), price = st.price == null ? Math.round(rt) : st.price, q = price * (1 - (st.conc || 0) / 100);
       if (l.oneTime) oneTime += q; else { annual += q; retailAnnual += rt; }
-      rows.push({ key: l.key, label: lineLabel(o, l), rt: rt, q: q, conc: pct(st.conc), reason: st.reason, oneTime: !!l.oneTime });
+      rows.push({ key: l.key, label: lineLabel(o, l), rt: rt, q: q, conc: pct(st.conc), reason: st.reason, hl: !!st.hl, oneTime: !!l.oneTime });
     });
     var years = o.term / 12;
     // Tiers for years: Year 1 is the table above; each later year repeats the year before unless the rep changed it.
@@ -217,8 +218,27 @@ window.DSCalc = (function () {
     render();
   }
 
+  /* ---------- enrollment split (Dec 16 2026, Jay's feedback) ----------
+     The HubSpot FTE can be years old and mixes populations. The rep can split it: traditional undergraduate, adult / online
+     degree completion (priced when it is in scope) and graduate (never priced). The priced headcount is the sum. */
+  function enr() { P.enr = P.enr || { ug: '', adult: '', grad: '', adultIn: true }; if (P.enr.adultIn === undefined) P.enr.adultIn = true; return P.enr; }
+  function enrSplit() { var e = enr(); return e.ug !== '' && e.ug != null || e.adult !== '' && e.adult != null; }
+  function enrApply() { var e = enr(); if (!enrSplit()) return; P.fte = (Number(e.ug) || 0) + (e.adultIn ? Number(e.adult) || 0 : 0); P.fteSource = 'enrollment split'; }
+  function hubspotFte() { if (P.fteHubspot) return P.fteHubspot; var inst = (dossier() || {}).institution || {}; return parseInt(String(inst.fte || '').replace(/[^0-9]/g, ''), 10) || 0; }
+  function enrHtml() {
+    var e = enr(), hs = hubspotFte(), n = function (v) { return v === '' || v == null ? '' : v; };
+    return '<details class="enr"' + (OPEN.enr || enrSplit() ? ' open' : '') + ' data-fold="enr"><summary>Enrollment split' + (enrSplit() ? ' <span class="src-tag rep">used for the price</span>' : ' <span class="muted" style="font-weight:500">(optional: undergrad, adult, graduate)</span>') + '</summary>' +
+      '<p class="hint" style="margin:6px 0 8px">' + (hs ? 'HubSpot says <b>' + fmt(hs) + '</b>. ' : '') + 'That number can be years old and can mix populations. Check IPEDS or the school&#39;s fact book, then split it. We price traditional undergraduates, plus adult or online degree completion when they want it. Graduate students are not priced. Separate catalogs for adult or online students are worth a note for the implementation team.</p>' +
+      '<div class="row3"><label>Traditional undergrad<input class="t" type="number" min="0" step="50" data-enr="ug" value="' + n(e.ug) + '" placeholder="On-campus FTE"></label>' +
+      '<label>Adult / online completion<input class="t" type="number" min="0" step="50" data-enr="adult" value="' + n(e.adult) + '" placeholder="Online or adult FTE"></label>' +
+      '<label>Graduate (not priced)<input class="t" type="number" min="0" step="50" data-enr="grad" value="' + n(e.grad) + '" placeholder="For the record"></label></div>' +
+      '<label class="prim" style="margin:0"><input type="checkbox" data-enr="adultIn"' + (e.adultIn ? ' checked' : '') + '> Adult / online degree completion is in scope (counted in the priced headcount)</label>' +
+      (enrSplit() ? '<p class="hint" style="margin:6px 0 0">Priced headcount: <b>' + fmt(P.fte) + '</b> = ' + fmt(Number(e.ug) || 0) + ' undergrad' + (e.adultIn ? ' + ' + fmt(Number(e.adult) || 0) + ' adult / online' : '') + '. <button type="button" class="linkbtn" id="p-enr-clear">Clear the split</button></p>' : '') +
+      '</details>';
+  }
+
   /* ---------- render ---------- */
-  var rendering = false, OPEN = { scope: false, tiers: false, terms: false };
+  var rendering = false, OPEN = { scope: false, tiers: false, terms: false, enr: false };
   function fold(key, title, sum, body) { return '<details class="card fold" data-fold="' + key + '"' + (OPEN[key] ? ' open' : '') + '><summary class="card-h"><span class="fold-t">' + title + '</span>' + (sum ? '<span class="fold-sum">' + sum + '</span>' : '') + '</summary><div class="card-b">' + body + '</div></details>'; }
   function render() {
     if (!mounted || !P) return;
@@ -235,7 +255,8 @@ window.DSCalc = (function () {
           (c.items && c.items.length ? '<span class="gate-items">' + c.items.map(function (i) { return '<a href="#" data-goitem="' + i.id + '">' + esc(i.t) + '</a>'; }).join('') + '</span>' : '') + '</span></li>';
       }).join('') + '</ul>' +
       '<div class="card-b"><button class="btn primary" type="button" id="p-approve"' + (g.ok && P.status !== 'approved' ? '' : ' disabled') + ' style="width:100%;justify-content:center">' + (P.status === 'approved' ? 'Approved' : 'Approve pricing and save') + '</button>' +
-      '<p class="hint" style="margin:8px 0 0">Saves and writes the primary option to HubSpot. Any later change sets it back to draft.</p></div></div>';
+      '<p class="hint" style="margin:8px 0 0">Saves and writes the primary option to HubSpot. Any later change sets it back to draft.</p>' +
+      (P.status === 'approved' ? '' : '<p class="hint" style="margin:6px 0 0"><b>HubSpot deal amount:</b> line items update on every save, but the deal <i>Amount</i> only updates once the pricing is approved.</p>') + '</div></div>';
     var pt = totals(P.opts[P.primary]);
     h += '<div class="card"><div class="card-h">Primary option</div><div class="card-b"><div class="pk"><b>' + esc(P.opts[P.primary].name) + '</b></div>' +
       '<div class="pk-row"><span>Annual</span><b>' + money(pt.annual) + '</b></div><div class="pk-row"><span>One-time</span><b>' + money(pt.oneTime) + '</b></div><div class="pk-row"><span>Total over ' + pt.years + ' yr</span><b>' + money(pt.tcv) + '</b></div></div></div>';
@@ -264,9 +285,10 @@ window.DSCalc = (function () {
     // inputs
     h += '<div class="calc-grid"><section class="card"><div class="card-h">' + (P.tab === 'standard' ? 'Standard: one school, college, or university' : 'Enterprise: systems, multi-campus and tech stack') + '</div><div class="card-b">' +
       '<div class="row2"><label>Institution<input class="t" type="text" data-p="inst" value="' + esc(P.inst) + '"></label><label>Short name<input class="t" type="text" data-p="abbr" value="' + esc(P.abbr) + '"></label></div>' +
-      '<div class="row2"><label>Headcount (FTE enrollment)' + (P.fteSource ? ' <span class="src-tag">' + esc(P.fteSource) + '</span>' : '') + '<input class="t" type="number" min="0" step="50" data-p="fte" value="' + (P.fte || '') + '" placeholder="Required"></label>' +
+      '<div class="row2"><label>Headcount priced (FTE)' + (P.fteSource ? ' <span class="src-tag">' + esc(P.fteSource) + '</span>' : '') + '<input class="t" type="number" min="0" step="50" data-p="fte" value="' + (P.fte || '') + '" placeholder="Required"' + (enrSplit() ? ' title="Worked out from the enrollment split below. Typing here replaces it."' : '') + '></label>' +
       '<label>Contract term<select class="t" data-o="term">' + [1, 2, 3, 4, 5].map(function (y) { return '<option value="' + y * 12 + '"' + (o.term === y * 12 ? ' selected' : '') + '>' + y + ' year' + (y > 1 ? 's' : '') + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="row2"><label>Protected pricing<select class="t" data-o="prot"><option value="1"' + (o.prot ? ' selected' : '') + '>Yes: protected rate (lower, e.g. faith-based)</option><option value="0"' + (!o.prot ? ' selected' : '') + '>No: standard rate (higher)</option></select></label><label>Option name<input class="t" type="text" data-o="name" value="' + esc(o.name) + '"></label></div>' +
+      enrHtml() +
       '<label class="prim"><input type="checkbox" id="p-primary"' + (P.primary === P.cur ? ' checked' : '') + '> Primary option (syncs to HubSpot)</label>' +
       (P.primary !== P.cur ? '<div class="not-primary"><span class="warn-tag">&#9888; not synced</span> HubSpot gets <b>' + esc(P.opts[P.primary].name) + '</b>, not this option. <button type="button" class="btn sm" id="p-make-primary">Make this the primary</button></div>' : '') +
       (o.term > 12 ? '<div class="mybadge">Multi-year pricing: ' + (o.term / 12) + ' year term, price locked</div>' : '');
@@ -304,7 +326,7 @@ window.DSCalc = (function () {
         return '<tr><td>' + esc(r.label) + '' + '</td><td class="r">' + money(r.rt) + '</td>' +
           '<td class="r"><input class="t num" type="number" step="100" data-price="' + r.key + '" value="' + price + '"></td>' +
           '<td class="conc"><input type="range" min="0" max="100" step="any" data-conc="' + r.key + '" value="' + pct(st.conc) + '" aria-label="Concession"><input class="t conc-n" type="number" min="0" max="100" step="any" data-concn="' + r.key + '" value="' + pct(st.conc) + '" aria-label="Concession percent"><span>%</span></td>' +
-          '<td><input class="t" type="text" data-reason="' + r.key + '" placeholder="e.g. AACRAO member credit" value="' + esc(st.reason) + '"></td><td class="r"><input class="t num tot" type="number" min="0" step="100" data-total="' + r.key + '" value="' + Math.round(r.q) + '" aria-label="Total for ' + esc(r.label) + '"></td></tr>';
+          '<td><input class="t" type="text" data-reason="' + r.key + '" placeholder="e.g. AACRAO member credit" value="' + esc(st.reason) + '"><label class="hl-on" title="Prints this line&#39;s discount as a highlighted badge on the proposal, so it draws the eye."><input type="checkbox" data-hl="' + r.key + '"' + (st.hl ? ' checked' : '') + '> Highlight on the proposal</label></td><td class="r"><input class="t num tot" type="number" min="0" step="100" data-total="' + r.key + '" value="' + Math.round(r.q) + '" aria-label="Total for ' + esc(r.label) + '"></td></tr>';
       }).join('') + (g[0]
           ? '<tr class="total"><td colspan="5">One-time total <span class="hint">type a target to spread the same concession across implementation and development</span></td><td class="r"><input class="t num tot" type="number" min="0" step="100" data-grouptotal="onetime" value="' + Math.round(t.oneTime) + '" aria-label="One-time total"></td></tr>'
           : '<tr class="total"><td colspan="5">Annual total <span class="hint">type a target to spread the same concession across the products</span></td><td class="r"><input class="t num tot" type="number" min="0" step="100" data-grouptotal="annual" value="' + Math.round(t.annual) + '" aria-label="Annual total"></td></tr>');
@@ -363,7 +385,9 @@ window.DSCalc = (function () {
   function onChange(e) {
     var t = e.target, o = P.opts[P.cur];
     if (t.matches('[data-scope]')) { P.scopeOverride[t.getAttribute('data-scope')] = t.checked; touch(); return; }
-    if (t.matches('[data-p="fte"]')) { P.fte = Math.max(0, num(t.value)); P.fteSource = 'rep'; touch(); return; }
+    if (t.matches('[data-p="fte"]')) { P.fte = Math.max(0, num(t.value)); P.fteSource = 'rep'; var e0 = enr(); e0.ug = ''; e0.adult = ''; touch(); return; }
+    if (t.matches('[data-enr]')) { var ek = t.getAttribute('data-enr'), e1 = enr(); if (ek === 'adultIn') e1.adultIn = t.checked; else e1[ek] = String(t.value).trim() === '' ? '' : Math.max(0, num(t.value)); OPEN.enr = true; if (enrSplit()) enrApply(); else if (ek !== 'grad' && ek !== 'adultIn') { P.fte = hubspotFte(); P.fteSource = P.fte ? 'HubSpot company' : ''; } touch(); return; }
+    if (t.matches('[data-hl]')) { o.lines[t.getAttribute('data-hl')].hl = t.checked; touch(true); return; }
     if (t.matches('[data-conc], [data-concn]')) { touch(); return; }
     if (t.matches('[data-total]')) { if (String(t.value).trim() !== '') setLineTotal(o, t.getAttribute('data-total'), num(t.value)); touch(); return; }
     if (t.matches('[data-grouptotal]')) { if (String(t.value).trim() !== '') setGroupTotal(o, t.getAttribute('data-grouptotal') === 'onetime', num(t.value)); touch(); return; }
@@ -398,6 +422,7 @@ window.DSCalc = (function () {
     if (t.id === 'p-addyear') { var oo = P.opts[P.cur]; oo.term = Math.min(60, (oo.term || 12) + 12); renameYears(oo); touch(); return; }
     if (t.id === 'p-delyear') { var od = P.opts[P.cur], last = Math.round((od.term || 12) / 12); od.term = Math.max(12, (od.term || 12) - 12); if (od.yearAmt) delete od.yearAmt[last]; renameYears(od); touch(); return; }
     if (t.id === 'p-yreset') { P.opts[P.cur].yearAmt = {}; touch(); return; }
+    if (t.id === 'p-enr-clear') { var ec = enr(); ec.ug = ''; ec.adult = ''; ec.grad = ''; P.fte = hubspotFte(); P.fteSource = P.fte ? 'HubSpot company' : ''; touch(); return; }
     var mk = t.closest('[data-mkprim]');
     if (mk) { P.primary = num(mk.getAttribute('data-mkprim')); P.cur = P.primary; touch(); return; }
     var del = t.closest('[data-delopt]');
@@ -424,7 +449,7 @@ window.DSCalc = (function () {
     return {
       status: P.status, approvedBy: P.approvedBy, approvedAt: P.approvedAt,
       primary: p.name, termYears: t.years, annual: Math.round(t.annual), oneTime: Math.round(t.oneTime), tcv: Math.round(t.tcv),
-      products: t.rows.map(function (r) { return r.label; }).join('; '), model: P.tab === 'enterprise' ? 'Enterprise' : 'Standard', scope: scopeLevel(), fte: P.fte, protectedPricing: !!p.prot,
+      products: t.rows.map(function (r) { return r.label; }).join('; '), model: P.tab === 'enterprise' ? 'Enterprise' : 'Standard', scope: scopeLevel(), fte: P.fte, enrollment: enrSplit() ? { undergrad: Number(enr().ug) || 0, adultOnline: Number(enr().adult) || 0, adultInScope: !!enr().adultIn, graduate: Number(enr().grad) || 0 } : null, protectedPricing: !!p.prot,
       options: P.opts.map(optLine).join('\n'), note: P.note,
       // Line items for the HubSpot deal (primary option): list price before the concession, the % off, and the billing.
       termMonths: p.term, byYear: t.byYear.map(Math.round), yearsVary: t.varies, lines: (function () {
@@ -450,7 +475,8 @@ window.DSCalc = (function () {
   }
   function recapLines() {
     var s = summary(); if (!s) return [];
-    return ['', 'Pricing (' + s.status + ', ' + s.model + ', scope ' + s.scope + ', FTE ' + fmt(s.fte) + '):'].concat(s.options.split('\n').map(function (l) { return '- ' + l; }));
+    var en = s.enrollment ? ' = ' + fmt(s.enrollment.undergrad) + ' undergrad' + (s.enrollment.adultInScope ? ' + ' + fmt(s.enrollment.adultOnline) + ' adult/online' : '') + (s.enrollment.graduate ? '; ' + fmt(s.enrollment.graduate) + ' graduate not priced' : '') : '';
+    return ['', 'Pricing (' + s.status + ', ' + s.model + ', scope ' + s.scope + ', FTE ' + fmt(s.fte) + en + '):'].concat(s.options.split('\n').map(function (l) { return '- ' + l; }));
   }
   return {
     mount: function (h) {
@@ -475,7 +501,7 @@ window.DSCalc = (function () {
       var eff = P.eff || {}, effText = 'date of execution';
       if (eff.mode === 'custom' && eff.date) effText = new Date(eff.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
       else if (eff.mode === 'other' && String(eff.other || '').trim()) effText = String(eff.other).trim();
-      return { inst: P.inst, abbr: P.abbr, fte: P.fte, model: P.tab, scope: scopeLevel(), status: P.status, approvedBy: P.approvedBy, approvedAt: P.approvedAt, flags: P.flags, note: P.note, effText: effText, opts: opts, ent: P.ent };
+      return { inst: P.inst, abbr: P.abbr, fte: P.fte, enr: enrSplit() ? enr() : null, model: P.tab, scope: scopeLevel(), status: P.status, approvedBy: P.approvedBy, approvedAt: P.approvedAt, flags: P.flags, note: P.note, effText: effText, opts: opts, ent: P.ent };
     },
     render: render
   };

@@ -14,22 +14,23 @@
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <div class="logo">Degree<span>Sight</span><small>Sales intake</small></div>
+  <div class="logo"><img class="logo-img" src="https://2675906.fs1.hubspotusercontent-na1.net/hubfs/2675906/Ed%20Awards/DegreeSight.png" alt="DegreeSight" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="logo-txt" hidden>Degree<span>Sight</span></span><small>Sales intake</small></div>
   <div class="deal"><h1 id="d-title">Loading intake…</h1><div class="meta" id="d-meta"></div></div>
   <div class="top-actions">
     <input class="who" id="who" placeholder="Your name" aria-label="Your name">
-    <button class="btn" id="b-refresh" type="button" title="Re-read HubSpot, transcripts and Starbridge">Refresh sources</button>
-    <button class="btn" id="b-copy" type="button">Copy recap</button>
+    <button class="btn" id="b-refresh" type="button" title="Re-reads HubSpot, call transcripts (Confluence), Zoom and Starbridge, then rebuilds the AI answers. New transcripts take about 5 minutes to show up; reload the page then. Your answers are kept.">Refresh sources</button>
+    <button class="btn" id="b-copy" type="button" title="Copies a plain-text summary of the intake answers, flags and pricing, ready to paste into HubSpot, Slack or Claude.">Copy recap</button>
     <span class="save-state" id="save-state"></span>
-    <button class="btn primary" id="b-save" type="button">Save</button>
+    <button class="btn primary" id="b-save" type="button" title="Saves your answers and pricing and writes them to HubSpot: a note, the deal card and the line items (Ctrl or Cmd + S).">Save</button>
   </div>
 </div></header>
-<nav class="views" aria-label="Sections"><div class="views-in"><button type="button" data-view="discovery">1. Discovery brief</button><button type="button" data-view="intake" class="on">2. Sales intake</button><button type="button" data-view="pricing">3. Pricing calculator</button><button type="button" data-view="proposal">4. Proposal</button></div></nav>
+<nav class="views" aria-label="Sections"><div class="views-in"><button type="button" data-view="discovery">1. Discovery brief</button><button type="button" data-view="intake" class="on">2. Sales intake</button><button type="button" data-view="pricing">3. Pricing calculator</button><button type="button" data-view="proposal">4. Proposal</button><button type="button" data-view="redlines">5. Red lines</button></div></nav>
 <div class="banner" id="banner"></div>
 <div id="app" class="loading">Loading…</div>
 <div id="discovery" hidden></div>
 <div id="pricing" hidden></div>
 <div id="proposal" hidden></div>
+<div id="redlines" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/spec.js"></script>
 <script src="/assess.js"></script>

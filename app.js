@@ -11,7 +11,7 @@
   if (DEAL && !TOKEN) { try { TOKEN = localStorage.getItem(tokenKey) || ''; } catch (e) { TOKEN = ''; } }
   var needsLink = !!DEAL && !TOKEN;
   var isDemo = !DEAL;
-  var VIEWS = { discovery: 'discovery', intake: 'app', pricing: 'pricing', proposal: 'proposal' };
+  var VIEWS = { discovery: 'discovery', intake: 'app', pricing: 'pricing', proposal: 'proposal', redlines: 'redlines' };
   var START_VIEW = VIEWS[location.hash.slice(1)] && location.hash.slice(1) !== 'intake' ? location.hash.slice(1) : 'intake';
   var S = { dossier: {}, values: {}, origin: {}, confirmed: {}, notes: {}, dirty: false, savedAt: null, savedBy: '' };
   var FIELDS = {}, ITEM_OF = {}, QUOTE_IDS = [];
@@ -38,14 +38,9 @@
   // so Partner Success does not re-ask at kickoff. Read-only here; it also goes into the HubSpot recap and the Partner Success handoff.
   // Custom prompt and red lines (Nov 23 2026): the same box as the Proposal tab's card, here on the intake so the rep can
   // write proposal instructions or paste the school's red lines while working the checklist. Same saved text, same actions.
-  function customBoxHtml() {
-    return '<div class="sec-h" id="sec-custom"><h2>Custom prompt and red lines</h2><span class="rule"></span></div>' +
-      '<section class="item" id="cx-intake"><p class="hint" style="margin:0 0 8px">Anything the proposal should change that is not a checklist answer (for example "remove the FERPA Addendum" or "add a line that invoices go to the bursar"), and the red lines the school sent back. The AI applies them to the proposal, or reviews the red lines for Woody and Drew. Pricing never changes here.</p>' +
-      '<label class="cx-l">Custom prompt for the proposal<textarea class="t" data-cxi="instructions" placeholder="e.g. Remove the FERPA Addendum. Add a line to Section 3 that invoices go to the bursar."></textarea></label>' +
-      '<label class="cx-l">Red lines the school sent (paste them)<textarea class="t big" data-cxi="redlines" placeholder="Paste the requested changes, tracked-change text or the school\'s email"></textarea></label>' +
-      '<div class="cx-btns"><button type="button" class="btn primary" data-cxrun="apply">&#10022; Apply to the proposal</button><button type="button" class="btn" data-cxrun="redlines">&#10022; Review red lines for Woody and Drew</button></div>' +
-      '<div id="cx-intake-res"></div></section>';
-  }
+  // Red lines moved out of the intake checklist (Dec 16 2026, Jay's feedback): they come back after the quote, so they live on
+  // their own step (5. Red lines). Custom proposal instructions stay on the Proposal tab.
+  function customBoxHtml() { return ''; }
   function fillCustomBox(withText) {
     var box = document.getElementById('cx-intake'); if (!box || !window.DSProposal || !DSProposal.custom) return;
     var c = DSProposal.custom() || {}, busy = DSProposal.customBusy ? DSProposal.customBusy() : '';
@@ -84,6 +79,8 @@
     var got = 5 - (a.quoteMissing || []).length;
     badge('intake', a.quoteReady ? 'QUOTE ✓' : got + '/5 QUOTE', a.quoteReady ? 'ok' : 'warn');
     badge('pricing', approved ? 'Approved ✓' : 'Draft', approved ? 'ok' : 'warn');
+    var rl = DSProposal.redlineStatus ? DSProposal.redlineStatus() : {};
+    badge('redlines', rl.applied ? 'Applied ✓' : rl.reviewed ? 'Reviewed' : rl.pasted ? 'Pasted' : '', rl.applied ? 'ok' : rl.pasted ? 'warn' : '');
     badge('proposal', !ps.generated ? '' : ps.stale ? 'Out of date' : ps.attached ? 'In HubSpot ✓' : ps.reviewed ? 'Reviewed' : 'Generated', ps.stale ? 'warn' : ps.attached ? 'ok' : '');
     var n;
     if (!approved) {
@@ -110,6 +107,7 @@
     if (v === 'proposal') DSProposal.render();
     if (v === 'intake') fillCustomBox(true);
     if (v === 'discovery') DSDiscovery.render();
+    if (v === 'redlines' && DSProposal.renderRedlines) DSProposal.renderRedlines();
     try { history.replaceState(null, '', location.pathname + location.search + (v === 'intake' ? '' : '#' + v)); } catch (e) { }
     stepsSoon();
   }
@@ -138,6 +136,13 @@
       return fetch('/api/proposal-pdf', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ deal: DEAL, t: TOKEN }, p)) })
         .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Unexpected response (' + r.status + ').' }; }); })
         .catch(function () { return { ok: false, error: 'Network error while creating the PDF.' }; });
+    },
+    // Download (Dec 16 2026): the same server-side print as the HubSpot copy, returned as a file and named for the school.
+    downloadPdf: function (p) {
+      if (isDemo) return Promise.resolve({ demo: true });
+      return fetch('/api/proposal-pdf', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ deal: DEAL, t: TOKEN, download: true }, p)) })
+        .then(function (r) { if (r.ok && /pdf/.test(r.headers.get('content-type') || '')) return r.blob().then(function (b) { return { blob: b }; }); return r.json().catch(function () { return { error: 'Unexpected response (' + r.status + ').' }; }); })
+        .catch(function () { return { error: 'Network error while creating the PDF.' }; });
     },
     who: function () { return $('who').value.trim(); },
     // Deal owner (signed in with their personal link) or an admin: the intake questions do not block pricing approval.
@@ -249,7 +254,7 @@
     var nSpec = a.flags.filter(function (f) { return f.level === 'specialist'; }).length;
     left += DSDrawer.html('in-flags', 'Specialist on the next call?', a.flags.length ? (nSpec ? '<span class="warn-tag">' + nSpec + ' specialist</span> ' : '') + (a.flags.length - nSpec ? (a.flags.length - nSpec) + ' to watch' : '') : 'Routine', (a.flags.length ? '<ul class="flags">' + a.flags.map(function (f) { return '<li class="' + f.level + '"><span class="tag">' + (f.level === 'specialist' ? 'Bring a specialist' : 'Watch out') + ' · item ' + f.item + '</span>' + esc(f.text) + '</li>'; }).join('') + '</ul>' : '<p class="empty">Routine so far. Familiar stacks (Colleague on-prem + Slate, Banner + Slate with files in, J1 + standard Salesforce, PeopleSoft + Slate with files in) need no specialist.</p>'));
     left += '<div class="card"><div class="card-h">Progress</div><div class="card-b"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>' + answered + ' of ' + SPEC.sections.reduce(function (n, s) { return n + s.items.length; }, 0) + ' have an answer</span><span>' + confirmedN + ' confirmed</span></div><div class="progress"><i style="width:' + Math.round(answered / 18 * 100) + '%"></i></div><ul class="nav">' +
-      SPEC.sections.map(function (s) { var n = s.items.filter(itemAnswered).length; return '<li><a href="#sec-' + s.id + '">' + esc(s.title) + '<b>' + n + '/' + s.items.length + '</b></a></li>'; }).join('') + '<li><a href="#sec-oddities">Unusual setup<b>' + (S.dossier.oddities || []).length + '</b></a></li>' + '<li><a href="#sec-custom">Custom prompt and red lines<b>' + ((DSProposal.custom && ((DSProposal.custom().instructions || '').trim() || (DSProposal.custom().redlines || '').trim())) ? '&#10003;' : '') + '</b></a></li><li><a href="#sec-kickoff">Nice to haves<b>PS</b></a></li></ul></div></div>';
+      SPEC.sections.map(function (s) { var n = s.items.filter(itemAnswered).length; return '<li><a href="#sec-' + s.id + '">' + esc(s.title) + '<b>' + n + '/' + s.items.length + '</b></a></li>'; }).join('') + '<li><a href="#sec-oddities">Unusual setup<b>' + (S.dossier.oddities || []).length + '</b></a></li>' + '<li><a href="#sec-kickoff">Nice to haves<b>PS</b></a></li></ul></div></div>';
     $('left').innerHTML = left;
 
     var d = S.dossier, c = d.counts || {};
@@ -263,7 +268,7 @@
       '<ul class="src-list" style="margin-top:10px">' + (d.sources || []).map(function (s) { return '<li><span class="ref">' + esc(s.ref) + '</span><span>' + (s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a>' : esc(s.title)) + (s.date ? '<span class="d"> · ' + esc(s.date) + '</span>' : '') + '</span></li>'; }).join('') + '</ul>' +
       (d.aiOk === false ? '<p class="empty" style="margin-top:8px">The AI extraction failed on the last build. Fields show what the rep entered.</p>' : ''));
     $('right').innerHTML = right;
-    DSCalc.render(); DSDiscovery.render(); DSProposal.render();
+    DSCalc.render(); DSDiscovery.render(); DSProposal.render(); if (DSProposal.renderRedlines) DSProposal.renderRedlines();
   }
 
   function setSaveState() {
@@ -337,7 +342,7 @@
 
   $('b-refresh').addEventListener('click', function () {
     $('b-refresh').disabled = true;
-    api('build').then(function (r) { toast(r.ok ? 'Refresh started. Reload in about a minute; your answers are kept.' : (r.error || 'Refresh failed.')); }).catch(function () { toast('Refresh failed.'); }).then(function () { setTimeout(function () { $('b-refresh').disabled = false; }, 4000); });
+    api('build').then(function (r) { toast(r.ok ? 'Refresh started. New calls and transcripts take about 5 minutes to show up: reload the page then. Your answers are kept.' : (r.error || 'Refresh failed.')); }).catch(function () { toast('Refresh failed.'); }).then(function () { setTimeout(function () { $('b-refresh').disabled = false; }, 4000); });
   });
 
   function recapText() {
@@ -362,6 +367,32 @@
     var text = recapText();
     (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Recap copied. Paste it into HubSpot or Slack.'); }).catch(function () { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Recap copied.'); } catch (e) { toast('Copy failed.'); } ta.remove(); });
   });
+
+  // Pop-out editor (Dec 16 2026, Jay's feedback): long AI drafts are hard to edit in a small box. Any textarea inside a label
+  // with a [data-popout] button opens in a large window; Save writes the text back into the box and fires its input event,
+  // so the owning module saves it exactly as if it had been typed there.
+  function popOut(ta, title) {
+    var bg = document.createElement('div'); bg.className = 'pop-bg';
+    bg.innerHTML = '<div class="pop" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="pop-h"><b>' + esc(title) + '</b><span class="hint" style="margin:0">Esc to cancel · Ctrl or Cmd + Enter to save</span></div>' +
+      '<textarea class="t pop-t" spellcheck="true"></textarea><div class="pop-f"><button type="button" class="btn" data-pop="cancel">Cancel</button><button type="button" class="btn primary" data-pop="save">Save and close</button></div></div>';
+    var pt = bg.querySelector('.pop-t'); pt.value = ta.value; if (ta.placeholder) pt.placeholder = ta.placeholder;
+    var close = function (keep) {
+      if (keep && pt.value !== ta.value) { ta.value = pt.value; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.dispatchEvent(new Event('change', { bubbles: true })); }
+      document.removeEventListener('keydown', onKey, true); bg.remove(); document.body.classList.remove('pop-open'); try { ta.focus({ preventScroll: true }); } catch (e) { }
+    };
+    var onKey = function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); close(true); } };
+    bg.addEventListener('click', function (e) { var b = e.target.closest('[data-pop]'); if (b) close(b.getAttribute('data-pop') === 'save'); else if (e.target === bg) close(pt.value === ta.value ? false : window.confirm('Keep your changes?')); });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(bg); document.body.classList.add('pop-open'); pt.focus(); pt.setSelectionRange(0, 0); pt.scrollTop = 0;
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-popout]'); if (!b) return;
+    e.preventDefault();
+    var lab = b.closest('label'), ta = lab && lab.querySelector('textarea'); if (!ta) return;
+    var title = b.getAttribute('data-popout') || (lab.firstChild && lab.firstChild.nodeType === 3 ? lab.firstChild.textContent.trim() : 'Edit');
+    popOut(ta, title);
+  });
+  window.DSPopOut = popOut;
 
   if (isDemo) {
     banner('info', '<b>Demo.</b> This is fictional data showing what a rep sees. Real intakes open from the Slack message with a link that carries the deal and a private token.');
